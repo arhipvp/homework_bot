@@ -1,11 +1,14 @@
-...
+import os
+from dotenv import load_dotenv
+import telegram
+
 
 load_dotenv()
 
-ff
-PRACTICUM_TOKEN = ...
-TELEGRAM_TOKEN = ...
-TELEGRAM_CHAT_ID = ...
+
+PRACTICUM_TOKEN = os.getenv('PRACTICUM_TOKEN')
+TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
+TELEGRAM_CHAT_ID = os.getenv('TELEGRAM_CHAT_ID')
 
 RETRY_PERIOD = 600
 ENDPOINT = 'https://practicum.yandex.ru/api/user_api/homework_statuses/'
@@ -24,19 +27,19 @@ def check_tokens():
 
 
 def send_message(bot, message):
-    ...
+    pass
 
 
 def get_api_answer(timestamp):
-    ...
+    pass
 
 
 def check_response(response):
-    ...
+    pass
 
 
 def parse_status(homework):
-    ...
+    #...
 
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
@@ -44,22 +47,22 @@ def parse_status(homework):
 def main():
     """Основная логика работы бота."""
 
-    ...
+    #...
 
     bot = telegram.Bot(token=TELEGRAM_TOKEN)
-    timestamp = int(time.time())
+    #timestamp = int(time.time())
 
-    ...
+    #...
 
-    while True:
+    """ while True:
         try:
 
-            ...
+            #...
 
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
-            ...
-        ...
+            #...
+        #... """
 
 
 if __name__ == '__main__':
