@@ -23,7 +23,7 @@ TOKENS = {
 RETRY_PERIOD = 600
 
 ENDPOINT = 'https://practicum.yandex.ru/api/user_api/homework_statuses/'
-HEADERS = {'Authorization': f'OAuth {TOKENS("PRACTICUM_TOKEN")}'}
+HEADERS = {'Authorization': f'OAuth {TOKENS["PRACTICUM_TOKEN"]}'}
 
 HOMEWORK_VERDICTS = {
     'approved': 'Работа проверена: ревьюеру всё понравилось. Ура!',
@@ -40,7 +40,7 @@ def check_tokens():
     """
     for token in TOKENS:
         if token is None:
-            raise homework_exception.NoToken(f'Отсутствует токе: {token}')
+            raise homework_exception.NoToken(f'Отсутствует токен: {token}')
 
 
 def send_message(bot, message):
@@ -49,12 +49,11 @@ def send_message(bot, message):
     и строку с текстом сообщения.
     """
     try:
-        bot.send_message(TOKENS('TELEGRAM_CHAT_ID'), message)
+        bot.send_message(TOKENS['TELEGRAM_CHAT_ID'], message)
         logger.debug(f'Сообщение отправлено: {message}')
     except Exception as error:
-        logger.error(f'Ошибка отправки сообщения в Телеграмм: : {error}')
         raise homework_exception.SendMessageError(
-            'Не удается отправить сообщение в Телеграмм'
+            f'Не удается отправить сообщение в Телеграмм: {error}'
         )
 
 
@@ -128,7 +127,7 @@ def main():
     """Основная логика работы бота."""
     check_tokens()
 
-    bot = telegram.Bot(token=TOKENS('TELEGRAM_TOKEN'))
+    bot = telegram.Bot(token=TOKENS['TELEGRAM_TOKEN'])
     timestamp = int(time.time())
     old_answer = {'homeworks': ''}
     while True:
