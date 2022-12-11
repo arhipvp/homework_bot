@@ -1,12 +1,17 @@
 import logging
 import os
 import time
+from http import HTTPStatus
+from sys import exit
 
 import requests
 import telegram
 from dotenv import load_dotenv
 
+import homework_exception
+
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 
 PRACTICUM_TOKEN = os.getenv('PRACTICUM_TOKEN')
@@ -25,48 +30,6 @@ HOMEWORK_VERDICTS = {
 }
 
 
-class NoToken(Exception):
-    """NoToken."""
-
-    pass
-
-
-class ApiDoesNotWork(Exception):
-    """ApiDoesNotWork."""
-
-    pass
-
-
-class ResponseNoKeys(Exception):
-    """ResponseNoKeys."""
-
-    pass
-
-
-class ApiAnswerIncorrect(Exception):
-    """ApiAnswerIncorrect."""
-
-    pass
-
-
-class HomeWorkIncorretStatus(Exception):
-    """HomeWorkIncorretStatus."""
-
-    pass
-
-
-class SendMessageError(Exception):
-    """SendMessageError."""
-
-    pass
-
-
-class ApiAnswerError(Exception):
-    """ApiAnswerError."""
-
-    pass
-
-
 def check_tokens():
     """
     Проверяет доступность переменных окружения, которые необходимы для.
@@ -74,16 +37,16 @@ def check_tokens():
     окружения — продолжать работу бота нет смысла.
     """
     if PRACTICUM_TOKEN is None:
-        logging.critical('Отсутствует токен Практикума')
-        raise NoToken('Отсутствует токен Практикума')
+        logger.critical('Отсутствует токен Практикума')
+        raise homework_exception.NoToken('Отсутствует токен Практикума')
 
     if TELEGRAM_TOKEN is None:
-        logging.critical('Отсутствует токен Телеги')
-        raise NoToken('Отсутствует токен Телеги')
+        logger.critical('Отсутствует токен Телеги')
+        raise homework_exception.NoToken('Отсутствует токен Телеги')
 
     if TELEGRAM_CHAT_ID is None:
-        logging.critical('Отсутствует id чата')
-        raise NoToken('Отсутствует id чата')
+        logger.critical('Отсутствует id чата')
+        raise homework_exception.NoToken('Отсутствует id чата')
 
 
 def send_message(bot, message):
@@ -93,10 +56,12 @@ def send_message(bot, message):
     """
     try:
         bot.send_message(TELEGRAM_CHAT_ID, message)
-        logging.debug(f'Сообщение отправлено: {message}')
+        logger.debug(f'Сообщение отправлено: {message}')
     except Exception as error:
-        logging.error(f'Ошибка отправки сообщения в Телеграмм: : {error}')
-        raise SendMessageError('Не удается отправить сообщение в Телеграмм')
+        logger.error(f'Ошибка отправки сообщения в Телеграмм: : {error}')
+        raise homework_exception.SendMessageError(
+            'Не удается отправить сообщение в Телеграмм'
+        )
 
 
 def get_api_answer(timestamp):
@@ -108,12 +73,12 @@ def get_api_answer(timestamp):
     try:
         payload = {'from_date': timestamp}
         answer = requests.get(ENDPOINT, headers=HEADERS, params=payload)
-        if answer.status_code != 200:
-            raise ApiAnswerIncorrect
+        if answer.status_code != HTTPStatus.OK:
+            raise homework_exception.ApiAnswerIncorrect(str(answer))
         answer_dict = answer.json()
         return answer_dict
     except Exception as error:
-        raise ApiDoesNotWork(f'API не работает: {error}')
+        raise homework_exception.ApiDoesNotWork(f'API не работает: {error}')
 
 
 def check_response(response):
@@ -135,14 +100,16 @@ def check_response(response):
     if not isinstance(homework_list, list):
         raise TypeError
     if len(homework_list) < 1:
-        return None
+        return homework_exception.ResponseError('Отсутствуют домашки')
     for homework in homework_list:
         for field in response_fields:
             if not homework.get(field):
-                logging.error(
+                logger.error(
                     f'В ответе API отсутствует ожидаемый ключ - {field}'
                 )
-                return None
+                return homework_exception.ResponseError(
+                    f'В ответе API отсутствует ожидаемый ключ - {field}'
+                )
     return homework_list
 
 
@@ -153,43 +120,40 @@ def parse_status(homework):
     подготовленную для отправки в Telegram строку, содержащую один из
     вердиктов словаря HOMEWORK_VERDICTS.
     """
-    try:
-        homework_name = homework['homework_name']
-    except Exception as error:
-        raise ApiAnswerError(f'Нет ключа homework_name: {error}')
+    homework_name = homework.get('homework_name')
+    if homework_name is None:
+        raise homework_exception.ApiAnswerError('Нет ключа homework_name')
+
     if homework['status'] not in HOMEWORK_VERDICTS:
-        raise HomeWorkIncorretStatus
+        raise homework_exception.HomeWorkIncorretStatus
     verdict = HOMEWORK_VERDICTS[homework['status']]
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
 
 def main():
     """Основная логика работы бота."""
-    logging.basicConfig(
-        level=logging.DEBUG,
-        filename='homework.log',
-        filemode='a',
-    )
-
     check_tokens()
 
     bot = telegram.Bot(token=TELEGRAM_TOKEN)
-    timestamp = 0
+    timestamp = int(time.time())
     old_answer = {'homeworks': ''}
-
     while True:
         try:
             new_answer = get_api_answer(timestamp)
-            check_response(new_answer)
+            if check_response(new_answer) is False:
+                logger.critical('Ответ API некорректный')
+                exit('Ответ API некорректный')
             if new_answer['homeworks'] != old_answer['homeworks']:
                 for homework in new_answer['homeworks']:
                     send_message(bot, parse_status(homework))
                 old_answer = new_answer
-            time.sleep(RETRY_PERIOD)
-            print('Опрос API')
+            else:
+                logger.debug('Опрос API. Обновлений нет')
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             return message
+        finally:
+            time.sleep(RETRY_PERIOD)
 
 
 if __name__ == '__main__':
