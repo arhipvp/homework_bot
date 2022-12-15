@@ -8,7 +8,7 @@ import requests
 import telegram
 from dotenv import load_dotenv
 
-import homework_exception
+import exception
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -36,17 +36,16 @@ def check_tokens():
     работы программы. Если отсутствует хотя бы одна переменная
     окружения — продолжать работу бота нет смысла.
     """
-    if PRACTICUM_TOKEN is None:
-        logger.critical('Отсутствует токен Практикума')
-        raise homework_exception.NoToken('Отсутствует токен Практикума')
-
-    if TELEGRAM_TOKEN is None:
-        logger.critical('Отсутствует токен Телеги')
-        raise homework_exception.NoToken('Отсутствует токен Телеги')
-
-    if TELEGRAM_CHAT_ID is None:
-        logger.critical('Отсутствует id чата')
-        raise homework_exception.NoToken('Отсутствует id чата')
+    TOKENS = {
+        'PRACTICUM_TOKEN': PRACTICUM_TOKEN,
+        'TELEGRAM_TOKEN': TELEGRAM_TOKEN,
+        'TELEGRAM_CHAT_ID': TELEGRAM_CHAT_ID,
+    }
+    for token_name, token_value in TOKENS.items():
+        if token_value is None:
+            logger.critical(f'Отсутствует токен {token_name}')
+            raise exception.NoToken(f'Отсутствует токен {token_name}')
+    return True
 
 
 def send_message(bot, message):
@@ -59,7 +58,7 @@ def send_message(bot, message):
         logger.debug(f'Сообщение отправлено: {message}')
     except Exception as error:
         logger.error(f'Ошибка отправки сообщения в Телеграмм: : {error}')
-        raise homework_exception.SendMessageError(
+        raise exception.SendMessageError(
             'Не удается отправить сообщение в Телеграмм'
         )
 
@@ -74,11 +73,11 @@ def get_api_answer(timestamp):
         payload = {'from_date': timestamp}
         answer = requests.get(ENDPOINT, headers=HEADERS, params=payload)
         if answer.status_code != HTTPStatus.OK:
-            raise homework_exception.ApiAnswerIncorrect(str(answer))
+            raise exception.ApiAnswerIncorrect(str(answer))
         answer_dict = answer.json()
         return answer_dict
     except Exception as error:
-        raise homework_exception.ApiDoesNotWork(f'API не работает: {error}')
+        raise exception.ApiDoesNotWork(f'API не работает: {error}')
 
 
 def check_response(response):
@@ -99,15 +98,15 @@ def check_response(response):
     homework_list = response.get('homeworks')
     if not isinstance(homework_list, list):
         raise TypeError
-    if len(homework_list) < 1:
-        return homework_exception.ResponseError('Отсутствуют домашки')
+    if not homework_list:
+        return exception.ResponseError('Отсутствуют домашки')
     for homework in homework_list:
         for field in response_fields:
             if not homework.get(field):
                 logger.error(
                     f'В ответе API отсутствует ожидаемый ключ - {field}'
                 )
-                return homework_exception.ResponseError(
+                return exception.ResponseError(
                     f'В ответе API отсутствует ожидаемый ключ - {field}'
                 )
     return homework_list
@@ -122,17 +121,21 @@ def parse_status(homework):
     """
     homework_name = homework.get('homework_name')
     if homework_name is None:
-        raise homework_exception.ApiAnswerError('Нет ключа homework_name')
+        raise exception.ApiAnswerError('Нет ключа homework_name')
 
-    if homework['status'] not in HOMEWORK_VERDICTS:
-        raise homework_exception.HomeWorkIncorretStatus
+    homework_status = homework.get('status')
+    if homework_status not in HOMEWORK_VERDICTS:
+        raise exception.HomeWorkIncorretStatus
+
     verdict = HOMEWORK_VERDICTS[homework['status']]
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
 
 def main():
     """Основная логика работы бота."""
-    check_tokens()
+    if check_tokens() is False:
+        logger.critical('Токены не прошли проверку')
+        exit('Токены не найдены')
 
     bot = telegram.Bot(token=TELEGRAM_TOKEN)
     timestamp = int(time.time())
@@ -140,7 +143,7 @@ def main():
     while True:
         try:
             new_answer = get_api_answer(timestamp)
-            if check_response(new_answer) is False:
+            if not check_response(new_answer):
                 logger.critical('Ответ API некорректный')
                 exit('Ответ API некорректный')
             if new_answer['homeworks'] != old_answer['homeworks']:
@@ -151,7 +154,7 @@ def main():
                 logger.debug('Опрос API. Обновлений нет')
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
-            return message
+            logger.error(message)
         finally:
             time.sleep(RETRY_PERIOD)
 
