@@ -127,13 +127,13 @@ def parse_status(homework):
     if homework_status not in HOMEWORK_VERDICTS:
         raise exception.HomeWorkIncorretStatus
 
-    verdict = HOMEWORK_VERDICTS[homework['status']]
+    verdict = HOMEWORK_VERDICTS[homework_status]
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
 
 def main():
     """Основная логика работы бота."""
-    if check_tokens() is False:
+    if not check_tokens():
         logger.critical('Токены не прошли проверку')
         exit('Токены не найдены')
 
@@ -143,9 +143,7 @@ def main():
     while True:
         try:
             new_answer = get_api_answer(timestamp)
-            if not check_response(new_answer):
-                logger.critical('Ответ API некорректный')
-                exit('Ответ API некорректный')
+            check_response(new_answer)
             if new_answer['homeworks'] != old_answer['homeworks']:
                 for homework in new_answer['homeworks']:
                     send_message(bot, parse_status(homework))
